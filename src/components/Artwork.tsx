@@ -1,3 +1,4 @@
+import { FrameShadow } from "./RoomASurfaces";
 import { RoundedBox, Text, useTexture } from "@react-three/drei";
 import { useThree } from "@react-three/fiber";
 import { useEffect, useMemo } from "react";
@@ -7,11 +8,23 @@ import { ROOM_A_MATERIALS } from "../galleryLayout";
 import type { ArtworkData } from "../types";
 import { useGalleryStore } from "../store";
 
+// Apply neutral light in linear RGB on the hanging canvas only.
+const illuminateCanvas: THREE.MeshBasicMaterial["onBeforeCompile"] = (shader) => {
+  shader.fragmentShader = shader.fragmentShader.replace(
+    "#include <map_fragment>",
+    `#include <map_fragment>
+    vec2 offset = (vMapUv - vec2(.5,.70))*vec2(1.35,1.16);
+    float intensity = .93 + .38*exp(-dot(offset,offset)*1.65);
+    diffuseColor.rgb += (intensity-1.)*diffuseColor.rgb*(1.-diffuseColor.rgb);`,
+  );
+};
+
 interface ArtworkProps {
   artwork: ArtworkData;
   position: [number, number, number];
   rotationY?: number;
   targetHeight?: number;
+  modelFrame?: boolean;
   materialStyle?: "default" | "roomA";
 }
 
@@ -60,7 +73,7 @@ function ArtworkPlaque({
   useEffect(() => () => brushedMetal.dispose(), [brushedMetal]);
 
   return (
-    <group position={[artworkWidth / 2 + 0.56, offsetY, 0]}>
+    <group scale={0.72} position={[artworkWidth / 2 + 0.36, offsetY, 0]}>
       <mesh position={[0.003, -0.004, 0.001]}>
         <boxGeometry args={[PLAQUE_WIDTH + 0.008, PLAQUE_HEIGHT + 0.008, 0.002]} />
         <meshStandardMaterial color="#02060b" roughness={1} transparent opacity={0.2} />
@@ -73,8 +86,8 @@ function ArtworkPlaque({
         position={[0, 0, 0.004]}
       >
         <meshPhysicalMaterial
-          color="#c2b083"
-          metalness={0.68}
+          color="#e4e4e2"
+          metalness={0.18}
           roughness={0.72}
           roughnessMap={brushedMetal}
           bumpMap={brushedMetal}
@@ -114,7 +127,7 @@ function ArtworkPlaque({
       ].map(([x, y]) => (
         <mesh key={`${x}-${y}`} position={[x, y, 0.007]} rotation={[Math.PI / 2, 0, 0]}>
           <cylinderGeometry args={[0.005, 0.005, 0.001, 16]} />
-          <meshStandardMaterial color="#9a885f" metalness={0.7} roughness={0.62} />
+          <meshStandardMaterial color="#888e97" metalness={0.7} roughness={0.62} />
         </mesh>
       ))}
     </group>
@@ -126,6 +139,7 @@ export function Artwork({
   position,
   rotationY = 0,
   targetHeight = 1.82,
+  modelFrame = false,
   materialStyle = "default",
 }: ArtworkProps) {
   const texture = useTexture(artwork.image);
@@ -146,8 +160,10 @@ export function Artwork({
     return [targetHeight * aspect, targetHeight];
   }, [targetHeight, texture]);
 
-  const frame = 0.09;
-  const innerTrim = FRAME_INNER_TRIM;
+  const frame = materialStyle === "roomA" ? 0.034 : 0.09;
+  const mat = materialStyle === "roomA" ? 0.008 : 0.08;
+  const innerTrim = materialStyle === "roomA" ? 0.007 : FRAME_INNER_TRIM;
+  const backing = materialStyle === "roomA" ? 2 * (frame + mat) : 0.3;
   const active = focusedArtwork?.id === artwork.id;
   const usesRoomAMaterials = materialStyle === "roomA";
   const frameColor = usesRoomAMaterials
@@ -164,16 +180,21 @@ export function Artwork({
 
   return (
     <group position={position} rotation={[0, rotationY, 0]}>
-      <mesh position={[0, -0.025, 0.005]}>
-        <boxGeometry args={[width + 0.3, height + 0.3, 0.07]} />
-        <meshStandardMaterial color="#131313" roughness={0.72} />
-      </mesh>
-      <mesh position={[0, 0, 0.05]}>
-        <planeGeometry args={[width + 0.16, height + 0.16]} />
-        <meshStandardMaterial color="#e4dfd5" roughness={0.82} />
-      </mesh>
+      {!modelFrame && (
+        <>
+          {usesRoomAMaterials && <FrameShadow width={width + backing} height={height + backing} />}
+          <mesh position={[0, -0.025, 0.005]}>
+            <boxGeometry args={[width + backing, height + backing, 0.07]} />
+            <meshStandardMaterial color="#131313" roughness={0.72} />
+          </mesh>
+          <mesh position={[0, 0, 0.05]}>
+            <planeGeometry args={[width + 2 * mat, height + 2 * mat]} />
+            <meshStandardMaterial color="#e4dfd5" roughness={0.82} />
+          </mesh>
+        </>
+      )}
       <mesh
-        position={[0, 0, 0.075]}
+        position={[0, 0, modelFrame ? 0.066 : 0.075]}
         userData={{ artworkId: artwork.id, artwork }}
         onPointerEnter={(event) => {
           if (!started) return;
@@ -189,62 +210,66 @@ export function Artwork({
         }}
       >
         <planeGeometry args={[width, height]} />
-        <meshBasicMaterial map={texture} toneMapped={false} />
+        {modelFrame ? (
+          <meshBasicMaterial map={texture} toneMapped={false} onBeforeCompile={illuminateCanvas} />
+        ) : (
+          <meshBasicMaterial map={texture} toneMapped={false} />
+        )}
       </mesh>
 
-      <>
-        <mesh position={[0, height / 2 + 0.08 + frame / 2, 0.065]}>
-          <boxGeometry args={[width + 0.16 + frame * 2, frame, 0.14]} />
-          <meshStandardMaterial
-            color={frameColor}
-            metalness={frameMetalness}
-            roughness={frameRoughness}
-          />
-        </mesh>
-        <mesh position={[0, -height / 2 - 0.08 - frame / 2, 0.065]}>
-          <boxGeometry args={[width + 0.16 + frame * 2, frame, 0.14]} />
-          <meshStandardMaterial
-            color={frameColor}
-            metalness={frameMetalness}
-            roughness={frameRoughness}
-          />
-        </mesh>
-        <mesh position={[-width / 2 - 0.08 - frame / 2, 0, 0.065]}>
-          <boxGeometry args={[frame, height + 0.16, 0.14]} />
-          <meshStandardMaterial
-            color={frameColor}
-            metalness={frameMetalness}
-            roughness={frameRoughness}
-          />
-        </mesh>
-        <mesh position={[width / 2 + 0.08 + frame / 2, 0, 0.065]}>
-          <boxGeometry args={[frame, height + 0.16, 0.14]} />
-          <meshStandardMaterial
-            color={frameColor}
-            metalness={frameMetalness}
-            roughness={frameRoughness}
-          />
-        </mesh>
-      </>
+      {!modelFrame && (
+        <>
+          <mesh position={[0, height / 2 + mat + frame / 2, 0.065]}>
+            <boxGeometry args={[width + 2 * mat + frame * 2, frame, usesRoomAMaterials ? 0.07 : 0.14]} />
+            <meshStandardMaterial
+              color={frameColor}
+              metalness={frameMetalness}
+              roughness={frameRoughness}
+            />
+          </mesh>
+          <mesh position={[0, -height / 2 - mat - frame / 2, 0.065]}>
+            <boxGeometry args={[width + 2 * mat + frame * 2, frame, usesRoomAMaterials ? 0.07 : 0.14]} />
+            <meshStandardMaterial
+              color={frameColor}
+              metalness={frameMetalness}
+              roughness={frameRoughness}
+            />
+          </mesh>
+          <mesh position={[-width / 2 - mat - frame / 2, 0, 0.065]}>
+            <boxGeometry args={[frame, height + 2 * mat, usesRoomAMaterials ? 0.07 : 0.14]} />
+            <meshStandardMaterial
+              color={frameColor}
+              metalness={frameMetalness}
+              roughness={frameRoughness}
+            />
+          </mesh>
+          <mesh position={[width / 2 + mat + frame / 2, 0, 0.065]}>
+            <boxGeometry args={[frame, height + 2 * mat, usesRoomAMaterials ? 0.07 : 0.14]} />
+            <meshStandardMaterial
+              color={frameColor}
+              metalness={frameMetalness}
+              roughness={frameRoughness}
+            />
+          </mesh>
 
-      <>
-        <mesh position={[0, height / 2 + innerTrim / 2, 0.155]}>
-          <boxGeometry args={[width + innerTrim * 2, innerTrim, 0.025]} />
-          <meshStandardMaterial {...trimMaterial} />
-        </mesh>
-        <mesh position={[0, -height / 2 - innerTrim / 2, 0.155]}>
-          <boxGeometry args={[width + innerTrim * 2, innerTrim, 0.025]} />
-          <meshStandardMaterial {...trimMaterial} />
-        </mesh>
-        <mesh position={[-width / 2 - innerTrim / 2, 0, 0.155]}>
-          <boxGeometry args={[innerTrim, height, 0.025]} />
-          <meshStandardMaterial {...trimMaterial} />
-        </mesh>
-        <mesh position={[width / 2 + innerTrim / 2, 0, 0.155]}>
-          <boxGeometry args={[innerTrim, height, 0.025]} />
-          <meshStandardMaterial {...trimMaterial} />
-        </mesh>
-      </>
+          <mesh position={[0, height / 2 + innerTrim / 2, usesRoomAMaterials ? 0.09 : 0.155]}>
+            <boxGeometry args={[width + innerTrim * 2, innerTrim, 0.025]} />
+            <meshStandardMaterial {...trimMaterial} />
+          </mesh>
+          <mesh position={[0, -height / 2 - innerTrim / 2, usesRoomAMaterials ? 0.09 : 0.155]}>
+            <boxGeometry args={[width + innerTrim * 2, innerTrim, 0.025]} />
+            <meshStandardMaterial {...trimMaterial} />
+          </mesh>
+          <mesh position={[-width / 2 - innerTrim / 2, 0, usesRoomAMaterials ? 0.09 : 0.155]}>
+            <boxGeometry args={[innerTrim, height, 0.025]} />
+            <meshStandardMaterial {...trimMaterial} />
+          </mesh>
+          <mesh position={[width / 2 + innerTrim / 2, 0, usesRoomAMaterials ? 0.09 : 0.155]}>
+            <boxGeometry args={[innerTrim, height, 0.025]} />
+            <meshStandardMaterial {...trimMaterial} />
+          </mesh>
+        </>
+      )}
 
       {usesMetalPlaque ? (
         <ArtworkPlaque

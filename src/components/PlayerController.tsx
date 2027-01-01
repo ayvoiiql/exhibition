@@ -4,6 +4,7 @@ import * as THREE from "three";
 import type { MoveInput } from "../types";
 import { useGalleryStore } from "../store";
 import {
+  ROOM_A_FRONT_Z,
   galleryCollisionBlocks,
   galleryWalkablePolygons,
   getRoomIdAt,
@@ -44,14 +45,15 @@ export function PlayerController({
   isCoarsePointer,
   interactionBlocked,
 }: PlayerControllerProps) {
-  const { camera, gl, scene } = useThree();
+  const { camera, gl, scene, size } = useThree();
+  const lastShift = useRef(-1);
   const started = useGalleryStore((state) => state.started);
   const selectedArtwork = useGalleryStore((state) => state.selectedArtwork);
   const selectArtwork = useGalleryStore((state) => state.selectArtwork);
   const setFocusedArtwork = useGalleryStore((state) => state.setFocusedArtwork);
   const setCurrentRoom = useGalleryStore((state) => state.setCurrentRoom);
-  const yaw = useRef(0);
-  const targetYaw = useRef(0);
+  const yaw = useRef(size.width < size.height * 0.95 ? 0.215 : -0.06);
+  const targetYaw = useRef(yaw.current);
   const keys = useRef(new Set<string>());
   const dragPointer = useRef<number | null>(null);
   const lastPointerX = useRef(0);
@@ -60,7 +62,8 @@ export function PlayerController({
   const right = useRef(new THREE.Vector3());
 
   useEffect(() => {
-    camera.position.set(0, 1.65, 3.1);
+    camera.position.set(-1, 1.65, ROOM_A_FRONT_Z - 0.82);
+    camera.rotation.y = yaw.current;
     camera.rotation.order = "YXZ";
   }, [camera]);
 
@@ -187,8 +190,17 @@ export function PlayerController({
       camera.position.y = 1.65;
     }
 
+    // Keep verticals straight. Ease back to the original lens through the passage.
+    const shift = THREE.MathUtils.smoothstep(camera.position.z, -5.25, -3.95);
+    if (camera instanceof THREE.PerspectiveCamera && (shift !== lastShift.current
+      || camera.view?.fullWidth !== size.width || camera.view?.fullHeight !== size.height)) {
+      lastShift.current = shift;
+      camera.fov = 64 + 9 * shift;
+      camera.setViewOffset(size.width, size.height, 0, -size.height * 0.10 * shift, size.width, size.height);
+    }
+
     raycaster.current.setFromCamera(new THREE.Vector2(0, 0), camera);
-    raycaster.current.far = 10.5;
+    raycaster.current.far = 10.5 + 3 * shift;
     const hit = raycaster.current
       .intersectObjects(scene.children, true)
       .find(

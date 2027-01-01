@@ -1,3 +1,4 @@
+import { BlenderRoomA, preloadRoomA } from "./BlenderRoomA";
 import { Suspense, useEffect, useMemo, useRef } from "react";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { useTexture } from "@react-three/drei";
@@ -5,6 +6,12 @@ import * as THREE from "three";
 import artworkJson from "../../content/artworks.json";
 import {
   MOLDING_LAYERS,
+  ROOM_A_HEIGHT,
+  ROOM_A_CENTER_Z,
+  ROOM_A_WIDTH,
+  ROOM_A_DEPTH,
+  ROOM_A_SILVER,
+  ROOM_A_NAVY,
   ROOM_A_LIGHTING,
   ROOM_A_MATERIALS,
   ROOM_A_TEXTURES,
@@ -15,6 +22,7 @@ import {
   ROOM_C_BASEBOARD_PROFILE,
   ROOM_C_CEILING_Y,
   ROOM_C_DEPTH,
+  ROOM_C_FLOATING_CEILING_PROTOTYPE,
   ROOM_C_HEIGHT,
   ROOM_C_LIGHT_MOUNT_Y,
   ROOM_C_LIGHTING,
@@ -44,7 +52,7 @@ import {
   type WallSegment,
 } from "../galleryLayout";
 import type { ArtworkData, MoveInput } from "../types";
-import { getRenderQuality } from "../renderQuality";
+import { detailImage, getRenderQuality } from "../renderQuality";
 import {
   ROOM_A_COVE_BLOOM,
   ROOM_A_COVE_BLOOM_LAYER,
@@ -55,6 +63,8 @@ import {
   createSingleFaceLightmapBoxGeometry,
   getRoomARightWallSpotlightOverride,
 } from "../roomARightWallLightmap";
+import { Plaster } from "./RoomASurfaces";
+import { RoomABench, RoomAFloor, RoomASkylight } from "./RoomAInterior";
 import { Artwork } from "./Artwork";
 import { PlayerController } from "./PlayerController";
 import { RoomACoveBloom } from "./RoomACoveBloom";
@@ -81,6 +91,74 @@ const roomCWallNormalScale = new THREE.Vector2(
   ROOM_C_TEXTURES.wallNormalScale,
   ROOM_C_TEXTURES.wallNormalScale,
 );
+const searchParams = new URLSearchParams(window.location.search);
+const roomCCeilingVariant = searchParams.get("roomCStudy");
+const isRoomCCeilingStudy = roomCCeilingVariant === "current"
+  || roomCCeilingVariant === "floating"
+  || roomCCeilingVariant === "cove-subtle"
+  || roomCCeilingVariant === "cove-soft";
+
+type RoomCCoveVariant = "floating" | "cove-subtle" | "cove-soft";
+
+const ROOM_C_COVE_PROFILES = {
+  floating: { strength: 0, spread: 0.75 },
+  "cove-subtle": { strength: 0.24, spread: 0.75 },
+  "cove-soft": { strength: 0.18, spread: 1.35 },
+} as const;
+
+function createRoomCCoveMaterial(
+  properties: ConstructorParameters<typeof THREE.MeshStandardMaterial>[0],
+  variant: RoomCCoveVariant,
+) {
+  const material = new THREE.MeshStandardMaterial(properties);
+  const profile = ROOM_C_COVE_PROFILES[variant];
+  const ceiling = ROOM_C_FLOATING_CEILING_PROTOTYPE;
+
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.roomCCoveColor = { value: new THREE.Color("#ffe8d2") };
+    shader.uniforms.roomCCoveStrength = { value: profile.strength };
+    shader.uniforms.roomCCoveSpread = { value: profile.spread };
+    shader.uniforms.roomCCoveCenter = {
+      value: new THREE.Vector2(roomCCenter[0], roomCCenter[2]),
+    };
+    shader.uniforms.roomCCoveHalfSize = {
+      value: new THREE.Vector2(ceiling.centralWidth / 2, ceiling.centralDepth / 2),
+    };
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        "#include <common>\nvarying vec3 roomCCoveWorldPosition;\nvarying vec3 roomCCoveNormal;",
+      )
+      .replace(
+        "#include <begin_vertex>",
+        "#include <begin_vertex>\nroomCCoveWorldPosition = (modelMatrix * vec4(position, 1.0)).xyz;\nroomCCoveNormal = normal;",
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+varying vec3 roomCCoveWorldPosition;
+varying vec3 roomCCoveNormal;
+uniform vec3 roomCCoveColor;
+uniform float roomCCoveStrength;
+uniform float roomCCoveSpread;
+uniform vec2 roomCCoveCenter;
+uniform vec2 roomCCoveHalfSize;`,
+      )
+      .replace(
+        "#include <emissivemap_fragment>",
+        `#include <emissivemap_fragment>
+float roomCCoveX = abs(abs(roomCCoveWorldPosition.x - roomCCoveCenter.x) - roomCCoveHalfSize.x);
+float roomCCoveZ = abs(abs(roomCCoveWorldPosition.z - roomCCoveCenter.y) - roomCCoveHalfSize.y);
+float roomCCoveEdgeDistance = min(roomCCoveX, roomCCoveZ);
+float roomCCoveUnderside = step(roomCCoveNormal.y, -0.5);
+float roomCCoveGlow = 1.0 - smoothstep(0.0, roomCCoveSpread, roomCCoveEdgeDistance);
+totalEmissiveRadiance += roomCCoveColor * roomCCoveStrength * roomCCoveGlow * roomCCoveUnderside;`,
+      );
+  };
+  material.customProgramCacheKey = () => "room-c-cove-v1";
+  return material;
+}
 
 function configureRoomACoveOccluder(mesh: THREE.Mesh | null) {
   if (!mesh) return;
@@ -106,6 +184,7 @@ function useRepeatedTexture(
   repeatX: number,
   repeatY: number,
   colorSpace: THREE.ColorSpace = THREE.SRGBColorSpace,
+  rotation = 0,
 ) {
   const source = useTexture(path);
   const texture = useMemo(() => {
@@ -113,10 +192,12 @@ function useRepeatedTexture(
     clone.wrapS = THREE.RepeatWrapping;
     clone.wrapT = THREE.RepeatWrapping;
     clone.repeat.set(repeatX, repeatY);
+    clone.center.set(0.5, 0.5);
+    clone.rotation = rotation;
     clone.colorSpace = colorSpace;
     clone.needsUpdate = true;
     return clone;
-  }, [colorSpace, repeatX, repeatY, source]);
+  }, [colorSpace, repeatX, repeatY, rotation, source]);
 
   useEffect(() => () => texture.dispose(), [texture]);
   return texture;
@@ -151,6 +232,7 @@ function Wall({
   wallNormalTexture,
   wallRoughnessTexture,
   wallNormalScale,
+  plaster = false,
   lightMap,
   lightMapIntensity,
   height = ROOM_HEIGHT,
@@ -178,6 +260,7 @@ function Wall({
   wallNormalTexture?: THREE.Texture;
   wallRoughnessTexture?: THREE.Texture;
   wallNormalScale?: THREE.Vector2;
+  plaster?: boolean;
   lightMap?: THREE.Texture;
   lightMapIntensity?: number;
   height?: number;
@@ -217,7 +300,9 @@ function Wall({
         ) : (
           <boxGeometry args={[wall.length, height, wallThickness]} />
         )}
-        {wallMaterial ? (
+        {plaster ? (
+          <Plaster wallId={wall.id} />
+        ) : wallMaterial ? (
           <meshStandardMaterial
             {...wallMaterial}
             color={wall.color}
@@ -274,22 +359,28 @@ function Wall({
 
 function FinishedWall({
   wall,
+  roomA = false,
   lightMap,
   lightMapIntensity,
 }: {
   wall: WallSegment;
+  roomA?: boolean;
   lightMap?: THREE.Texture;
   lightMapIntensity?: number;
 }) {
+  const height = roomA && wall.kind !== "connector" ? ROOM_A_HEIGHT : ROOM_HEIGHT;
   const wallTexture = useRepeatedTexture(
     ROOM_A_TEXTURES.wall,
     wall.length / ROOM_A_TEXTURES.wallRepeatMeters,
-    ROOM_HEIGHT / ROOM_A_TEXTURES.wallRepeatMeters,
+    height / ROOM_A_TEXTURES.wallRepeatMeters,
   );
 
   return (
     <Wall
-      wall={wall}
+      wall={roomA ? { ...wall, position: [wall.position[0], height / 2, wall.position[2]], color: ROOM_A_NAVY } : wall}
+      height={height}
+      plaster={roomA && wall.kind !== "connector"}
+      moldingMaterials={roomA ? ROOM_A_SILVER : undefined}
       useRoomAMaterials
       wallTexture={wallTexture}
       lightMap={lightMap}
@@ -305,6 +396,7 @@ function RoomCWall({ wall }: { wall: WallSegment }) {
     ROOM_C_TEXTURES.wallAlbedo,
     repeatX,
     repeatY,
+    THREE.SRGBColorSpace,
   );
   const wallNormal = useRepeatedTexture(
     ROOM_C_TEXTURES.wallNormal,
@@ -336,11 +428,13 @@ function RoomCWall({ wall }: { wall: WallSegment }) {
 }
 
 function GalleryMoldingCorner({
+  id,
   position,
   xSign,
   zSign,
   materialStyle,
 }: {
+  id: string;
   position: readonly [number, number];
   xSign: 1 | -1;
   zSign: 1 | -1;
@@ -357,7 +451,7 @@ function GalleryMoldingCorner({
 
   return profile.map((layer, layerIndex) => {
     const material = materialStyle === "roomA"
-      ? ROOM_A_MATERIALS.baseboard[layerIndex]
+      ? (id.startsWith("a-b-room-a") ? ROOM_A_SILVER : ROOM_A_MATERIALS.baseboard)[layerIndex]
       : materialStyle === "roomC"
         ? ROOM_C_MATERIALS.baseboard[layerIndex]
         : {
@@ -394,7 +488,7 @@ function GallerySpotlight({
   useRoomALighting?: boolean;
   useRoomCLighting?: boolean;
 }) {
-  const mountHeight = useRoomCLighting ? ROOM_C_LIGHT_MOUNT_Y : ROOM_HEIGHT - 0.08;
+  const mountHeight = useRoomCLighting ? ROOM_C_LIGHT_MOUNT_Y : useRoomALighting ? ROOM_A_HEIGHT - 0.028 : ROOM_HEIGHT - 0.08;
   const fixture = useMemo(() => {
     const target = new THREE.Object3D();
     target.position.set(...placement.position);
@@ -469,7 +563,7 @@ function GallerySpotlight({
         />
       </mesh>
 
-      <group position={fixture.pivotPosition} quaternion={fixture.quaternion}>
+      <group position={fixture.pivotPosition} scale={useRoomALighting ? 0.54 : 1} quaternion={fixture.quaternion}>
         <mesh ref={useRoomALighting ? configureRoomACoveOccluder : undefined}>
           <sphereGeometry args={[0.065, 14, 10]} />
           <meshStandardMaterial
@@ -494,7 +588,7 @@ function GallerySpotlight({
           position={[0, -0.304, 0]}
         >
           <cylinderGeometry args={[0.086, 0.086, 0.012, 20]} />
-          <meshBasicMaterial color="#fff0c9" toneMapped={false} />
+          <meshBasicMaterial color={useRoomALighting ? "#fafbff" : "#fff0c9"} toneMapped={false} />
         </mesh>
         <mesh position={[0, -0.313, 0]}>
           <cylinderGeometry args={[0.12, 0.12, 0.006, 20]} />
@@ -529,7 +623,7 @@ function RoomARightWallCoveLines() {
   return (
     <>
       {[
-        ROOM_A_RIGHT_WALL_COVE_LINES.upperPosition,
+        [ROOM_A_WIDTH / 2 - WALL_THICKNESS / 2 - 0.006, ROOM_A_HEIGHT - ROOM_A_RIGHT_WALL_COVE_LINES.upperInset, ROOM_A_CENTER_Z] as const,
         ROOM_A_RIGHT_WALL_COVE_LINES.lowerPosition,
       ].map((position, index) => (
         <mesh
@@ -547,42 +641,15 @@ function RoomARightWallCoveLines() {
   );
 }
 
-function RoomA() {
-  const rightWallLightMap = useLightMapTexture(
-    ROOM_A_RIGHT_WALL_LIGHTMAP.path,
-    ROOM_A_RIGHT_WALL_LIGHTMAP.channel,
-  );
-  const rightUpperCeilingLightMap = useLightMapTexture(
-    ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.path,
-    ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.channel,
-  );
-  const ceilingLightMapGeometry = useMemo(
-    () => createSingleFaceLightmapBoxGeometry(
-      10.8,
-      0.16,
-      8.8,
-      ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.interiorFaceMaterialIndex,
-      ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.neutralUv,
-    ),
-    [],
-  );
-  useEffect(() => () => ceilingLightMapGeometry.dispose(), [ceilingLightMapGeometry]);
-  const floorTexture = useRepeatedTexture(
-    ROOM_A_TEXTURES.floor,
-    10.8 / ROOM_A_TEXTURES.floorRepeatMeters,
-    8.8 / ROOM_A_TEXTURES.floorRepeatMeters,
-  );
-  const corridorFloorTexture = useRepeatedTexture(
-    ROOM_A_TEXTURES.floor,
-    roomAConnection.openingWidth / ROOM_A_TEXTURES.floorRepeatMeters,
-    roomAConnection.corridorLength / ROOM_A_TEXTURES.floorRepeatMeters,
-  );
-  const lintelTexture = useRepeatedTexture(
-    ROOM_A_TEXTURES.wall,
-    roomAConnection.openingWidth / ROOM_A_TEXTURES.wallRepeatMeters,
-    0.68 / ROOM_A_TEXTURES.wallRepeatMeters,
-  );
+const legacyRoomA = new URLSearchParams(window.location.search).get("roomA") === "legacy";
 
+if (!legacyRoomA) preloadRoomA();
+
+function RoomA({ mobile }: { mobile: boolean }) {
+  const collection = useMemo(() => roomAArtworkPlacements.map(({ id }) => {
+    const artwork = artworks.find((item) => item.id === id)!;
+    return mobile ? artwork : { ...artwork, image: detailImage(artwork.image) };
+  }), [mobile]);
   return (
     <>
       <hemisphereLight args={[
@@ -596,15 +663,54 @@ function RoomA() {
         color={ROOM_A_LIGHTING.directional.color}
       />
 
-      <mesh position={[0, -0.08, 0]}>
-        <boxGeometry args={[10.8, 0.16, 8.8]} />
-        <meshPhysicalMaterial
-          {...ROOM_A_MATERIALS.floor}
-          color="#ffffff"
-          map={floorTexture}
-        />
-      </mesh>
-      <mesh position={[0, 4.28, 0]}>
+      {legacyRoomA ? <LegacyInterior images={collection.map((item) => item.image)} />
+        : <BlenderRoomA />}
+      {roomAArtworkPlacements.map((placement, index) => {
+        const artwork = collection[index];
+        return (
+          <Artwork
+            key={artwork.id}
+            artwork={artwork}
+            position={placement.position}
+            rotationY={placement.rotationY}
+            targetHeight={placement.height}
+            modelFrame={!legacyRoomA}
+            materialStyle="roomA"
+          />
+        );
+      })}
+      <WayfindingSign {...roomAWayfindingSign} />
+    </>
+  );
+}
+
+function LegacyInterior({ images }: { images: string[] }) {
+  const rightWallLightMap = useLightMapTexture(
+    ROOM_A_RIGHT_WALL_LIGHTMAP.path,
+    ROOM_A_RIGHT_WALL_LIGHTMAP.channel,
+  );
+  const rightUpperCeilingLightMap = useLightMapTexture(
+    ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.path,
+    ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.channel,
+  );
+  const ceilingLightMapGeometry = useMemo(
+    () => createSingleFaceLightmapBoxGeometry(
+      ROOM_A_WIDTH,
+      0.16,
+      ROOM_A_DEPTH,
+      ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.interiorFaceMaterialIndex,
+      ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.neutralUv,
+    ),
+    [],
+  );
+  useEffect(() => () => ceilingLightMapGeometry.dispose(), [ceilingLightMapGeometry]);
+
+  return (
+    <>
+      <RoomAFloor images={images} />
+      <RoomABench />
+      <RoomASkylight />
+      <mesh position={[0, ROOM_A_HEIGHT + 0.46, ROOM_A_CENTER_Z]}>
         <primitive object={ceilingLightMapGeometry} attach="geometry" />
         <meshStandardMaterial
           {...ROOM_A_MATERIALS.ceiling}
@@ -612,26 +718,19 @@ function RoomA() {
           lightMapIntensity={ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP.lightMapIntensity}
         />
       </mesh>
-      <mesh position={[roomAConnection.center[0], -0.08, -5.05]}>
-        <boxGeometry args={[roomAConnection.openingWidth, 0.16, roomAConnection.corridorLength]} />
-        <meshPhysicalMaterial
-          {...ROOM_A_MATERIALS.floor}
-          color="#ffffff"
-          map={corridorFloorTexture}
-        />
-      </mesh>
       <mesh position={[roomAConnection.center[0], 4.28, -5.05]}>
         <boxGeometry args={[roomAConnection.openingWidth, 0.16, roomAConnection.corridorLength]} />
-        <meshStandardMaterial {...ROOM_A_MATERIALS.ceiling} />
+        <meshStandardMaterial color="#838790" emissive="#515968" />
       </mesh>
-      <mesh position={[roomAConnection.center[0], 3.86, -4.4]}>
-        <boxGeometry args={[roomAConnection.openingWidth, 0.68, WALL_THICKNESS]} />
-        <meshPhysicalMaterial {...ROOM_A_MATERIALS.mainWall} map={lintelTexture} />
+      <mesh position={[roomAConnection.center[0], (ROOM_A_HEIGHT + 3.52) / 2, -4.4]}>
+        <boxGeometry args={[roomAConnection.openingWidth, ROOM_A_HEIGHT - 3.52, WALL_THICKNESS]} />
+        <Plaster wallId="lintel" />
       </mesh>
       {roomAWalls.map((wall) => (
         <FinishedWall
           key={wall.id}
           wall={wall}
+          roomA
           lightMap={wall.id === ROOM_A_RIGHT_WALL_LIGHTMAP.wallId
             ? rightWallLightMap
             : undefined}
@@ -642,15 +741,6 @@ function RoomA() {
       ))}
       <RoomARightWallCoveLines />
 
-      <mesh position={[0, 4.13, -2.2]}>
-        <boxGeometry args={[8.9, 0.05, 0.07]} />
-        <meshStandardMaterial {...ROOM_A_MATERIALS.track} />
-      </mesh>
-      <mesh position={[3.25, 4.13, -0.55]} rotation={[0, Math.PI / 2, 0]}>
-        <boxGeometry args={[6.7, 0.05, 0.07]} />
-        <meshStandardMaterial {...ROOM_A_MATERIALS.track} />
-      </mesh>
-
       {roomAArtworkPlacements.map((placement) => (
         <GallerySpotlight
           key={`spotlight-${placement.id}`}
@@ -659,21 +749,6 @@ function RoomA() {
         />
       ))}
 
-      {roomAArtworkPlacements.map((placement) => {
-        const artwork = artworks.find((candidate) => candidate.id === placement.id);
-        if (!artwork) return null;
-        return (
-          <Artwork
-            key={artwork.id}
-            artwork={artwork}
-            position={placement.position}
-            rotationY={placement.rotationY}
-            targetHeight={placement.height}
-            materialStyle="roomA"
-          />
-        );
-      })}
-      <WayfindingSign {...roomAWayfindingSign} />
     </>
   );
 }
@@ -768,45 +843,13 @@ function RoomB() {
   );
 }
 
-function RoomC() {
-  const floorAlbedo = useRepeatedTexture(
-    ROOM_C_TEXTURES.floorAlbedo,
-    ROOM_C_WIDTH / ROOM_C_TEXTURES.floorRepeatMeters,
-    ROOM_C_DEPTH / ROOM_C_TEXTURES.floorRepeatMeters,
-  );
-  const floorNormal = useRepeatedTexture(
-    ROOM_C_TEXTURES.floorNormal,
-    ROOM_C_WIDTH / ROOM_C_TEXTURES.floorRepeatMeters,
-    ROOM_C_DEPTH / ROOM_C_TEXTURES.floorRepeatMeters,
-    THREE.NoColorSpace,
-  );
-  const floorRoughness = useRepeatedTexture(
-    ROOM_C_TEXTURES.floorRoughness,
-    ROOM_C_WIDTH / ROOM_C_TEXTURES.floorRepeatMeters,
-    ROOM_C_DEPTH / ROOM_C_TEXTURES.floorRepeatMeters,
-    THREE.NoColorSpace,
-  );
-
+function RoomCCurrentCeiling() {
   return (
     <>
-      <mesh position={[roomCCenter[0], -0.08, roomCCenter[2]]}>
-        <boxGeometry args={[ROOM_C_WIDTH, 0.16, ROOM_C_DEPTH]} />
-        <meshStandardMaterial
-          {...ROOM_C_MATERIALS.floor}
-          map={floorAlbedo}
-          normalMap={floorNormal}
-          roughnessMap={floorRoughness}
-          normalScale={roomCFloorNormalScale}
-        />
-      </mesh>
       <mesh position={[roomCCenter[0], ROOM_C_CEILING_Y, roomCCenter[2]]}>
         <boxGeometry args={[ROOM_C_WIDTH, 0.16, ROOM_C_DEPTH]} />
         <meshStandardMaterial {...ROOM_C_MATERIALS.ceiling} />
       </mesh>
-
-      {roomCWalls.map((wall) => (
-        <RoomCWall key={wall.id} wall={wall} />
-      ))}
 
       <mesh position={[roomCCenter[0], ROOM_C_TRACK_Y, -18.25]}>
         <boxGeometry args={[8.2, 0.05, 0.07]} />
@@ -824,6 +867,196 @@ function RoomC() {
         <boxGeometry args={[7.2, 0.05, 0.07]} />
         <meshStandardMaterial {...ROOM_C_MATERIALS.track} />
       </mesh>
+    </>
+  );
+}
+
+function RoomCFloatingCeilingPrototype({ variant }: { variant: RoomCCoveVariant }) {
+  const ceiling = ROOM_C_FLOATING_CEILING_PROTOTYPE;
+  const centralMaterial = useMemo(
+    () => createRoomCCoveMaterial(ceiling.centralMaterial, variant),
+    [ceiling.centralMaterial, variant],
+  );
+  const recessMaterial = useMemo(
+    () => createRoomCCoveMaterial(ceiling.recessMaterial, variant),
+    [ceiling.recessMaterial, variant],
+  );
+  useEffect(() => () => {
+    centralMaterial.dispose();
+    recessMaterial.dispose();
+  }, [centralMaterial, recessMaterial]);
+  const sideRecessWidth = (ROOM_C_WIDTH - ceiling.centralWidth) / 2;
+  const endRecessWidth = (ROOM_C_DEPTH - ceiling.centralDepth) / 2;
+  const sideDeckWidth = sideRecessWidth - ceiling.shadowGapWidth;
+  const endDeckDepth = endRecessWidth - ceiling.shadowGapWidth;
+  const recessedSpanWidth = ceiling.centralWidth + ceiling.shadowGapWidth * 2;
+  const shadowCapY = ceiling.recessedCeilingY + 0.04;
+  const sideDeckOffset = ceiling.centralWidth / 2
+    + ceiling.shadowGapWidth
+    + sideDeckWidth / 2;
+  const endDeckOffset = ceiling.centralDepth / 2
+    + ceiling.shadowGapWidth
+    + endDeckDepth / 2;
+
+  return (
+    <>
+      <mesh position={[roomCCenter[0], ceiling.centralCeilingY, roomCCenter[2]]}>
+        <boxGeometry
+          args={[ceiling.centralWidth, ceiling.slabThickness, ceiling.centralDepth]}
+        />
+        <primitive object={centralMaterial} attach="material" />
+      </mesh>
+
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`room-c-recess-side-${side}`}
+          position={[
+            roomCCenter[0] + side * sideDeckOffset,
+            ceiling.recessedCeilingY,
+            roomCCenter[2],
+          ]}
+        >
+          <boxGeometry args={[sideDeckWidth, ceiling.slabThickness, ROOM_C_DEPTH]} />
+          <primitive object={recessMaterial} attach="material" />
+        </mesh>
+      ))}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`room-c-recess-end-${side}`}
+          position={[
+            roomCCenter[0],
+            ceiling.recessedCeilingY,
+            roomCCenter[2] + side * endDeckOffset,
+          ]}
+        >
+          <boxGeometry args={[recessedSpanWidth, ceiling.slabThickness, endDeckDepth]} />
+          <primitive object={recessMaterial} attach="material" />
+        </mesh>
+      ))}
+
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`room-c-recess-wall-return-x-${side}`}
+          position={[
+            roomCCenter[0] + side * (ROOM_C_WIDTH / 2 - 0.03),
+            ROOM_C_HEIGHT + ceiling.recessDepth / 2,
+            roomCCenter[2],
+          ]}
+        >
+          <boxGeometry args={[0.06, ceiling.recessDepth, ROOM_C_DEPTH]} />
+          <meshStandardMaterial {...ceiling.recessMaterial} />
+        </mesh>
+      ))}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`room-c-recess-wall-return-z-${side}`}
+          position={[
+            roomCCenter[0],
+            ROOM_C_HEIGHT + ceiling.recessDepth / 2,
+            roomCCenter[2] + side * (ROOM_C_DEPTH / 2 - 0.03),
+          ]}
+        >
+          <boxGeometry args={[ROOM_C_WIDTH, ceiling.recessDepth, 0.06]} />
+          <meshStandardMaterial {...ceiling.recessMaterial} />
+        </mesh>
+      ))}
+
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`room-c-shadow-side-${side}`}
+          position={[
+            roomCCenter[0]
+              + side * (ceiling.centralWidth / 2 + ceiling.shadowGapWidth / 2),
+            shadowCapY,
+            roomCCenter[2],
+          ]}
+        >
+          <boxGeometry
+            args={[ceiling.shadowGapWidth, 0.04, ceiling.centralDepth]}
+          />
+          <meshStandardMaterial {...ceiling.shadowMaterial} />
+        </mesh>
+      ))}
+      {[-1, 1].map((side) => (
+        <mesh
+          key={`room-c-shadow-end-${side}`}
+          position={[
+            roomCCenter[0],
+            shadowCapY,
+            roomCCenter[2]
+              + side * (ceiling.centralDepth / 2 + ceiling.shadowGapWidth / 2),
+          ]}
+        >
+          <boxGeometry args={[recessedSpanWidth, 0.04, ceiling.shadowGapWidth]} />
+          <meshStandardMaterial {...ceiling.shadowMaterial} />
+        </mesh>
+      ))}
+
+      {ceiling.trackX.map((x) => (
+        <mesh
+          key={`room-c-floating-track-${x}`}
+          position={[x, ROOM_C_TRACK_Y, ceiling.trackZ]}
+          rotation={[0, Math.PI / 2, 0]}
+        >
+          <boxGeometry args={[ceiling.trackLength, 0.04, 0.055]} />
+          <meshStandardMaterial {...ROOM_C_MATERIALS.track} />
+        </mesh>
+      ))}
+    </>
+  );
+}
+
+function RoomC() {
+  const floorAlbedo = useRepeatedTexture(
+    ROOM_C_TEXTURES.floorAlbedo,
+    ROOM_C_WIDTH / ROOM_C_TEXTURES.floorRepeatMeters,
+    ROOM_C_DEPTH / ROOM_C_TEXTURES.floorRepeatMeters,
+    THREE.SRGBColorSpace,
+    ROOM_C_TEXTURES.floorRotation,
+  );
+  const floorNormal = useRepeatedTexture(
+    ROOM_C_TEXTURES.floorNormal,
+    ROOM_C_WIDTH / ROOM_C_TEXTURES.floorRepeatMeters,
+    ROOM_C_DEPTH / ROOM_C_TEXTURES.floorRepeatMeters,
+    THREE.NoColorSpace,
+    ROOM_C_TEXTURES.floorRotation,
+  );
+  const floorRoughness = useRepeatedTexture(
+    ROOM_C_TEXTURES.floorRoughness,
+    ROOM_C_WIDTH / ROOM_C_TEXTURES.floorRepeatMeters,
+    ROOM_C_DEPTH / ROOM_C_TEXTURES.floorRepeatMeters,
+    THREE.NoColorSpace,
+    ROOM_C_TEXTURES.floorRotation,
+  );
+
+  return (
+    <>
+      <pointLight
+        position={[roomCCenter[0], 4.2, roomCCenter[2]]}
+        color="#fff3e6"
+        intensity={10}
+        distance={14}
+        decay={2}
+      />
+      <mesh position={[roomCCenter[0], -0.08, roomCCenter[2]]}>
+        <boxGeometry args={[ROOM_C_WIDTH, 0.16, ROOM_C_DEPTH]} />
+        <meshStandardMaterial
+          {...ROOM_C_MATERIALS.floor}
+          map={floorAlbedo}
+          normalMap={floorNormal}
+          roughnessMap={floorRoughness}
+          normalScale={roomCFloorNormalScale}
+        />
+      </mesh>
+      {roomCCeilingVariant === "floating"
+        || roomCCeilingVariant === "cove-subtle"
+        || roomCCeilingVariant === "cove-soft"
+        ? <RoomCFloatingCeilingPrototype variant={roomCCeilingVariant} />
+        : <RoomCCurrentCeiling />}
+
+      {roomCWalls.map((wall) => (
+        <RoomCWall key={wall.id} wall={wall} />
+      ))}
 
       {roomCArtworkPlacements.map((placement) => (
         <GallerySpotlight
@@ -894,8 +1127,17 @@ export function GalleryScene({
 
   return (
     <Canvas
-      frameloop={isRenderingPaused ? "demand" : "always"}
-      camera={{ fov: 64, near: 0.08, far: 45 }}
+      resize={{ debounce: { resize: 0, scroll: 0 } }}
+      frameloop={isRenderingPaused || isRoomCCeilingStudy ? "demand" : "always"}
+      camera={isRoomCCeilingStudy
+        ? {
+          fov: 64,
+          near: 0.08,
+          far: 45,
+          position: [-6.65, 1.65, -15.3],
+          rotation: [-0.12, Math.PI / 2, 0],
+        }
+        : { fov: 64, near: 0.08, far: 45 }}
       dpr={renderQuality.dpr}
       gl={{
         antialias: renderQuality.antialias,
@@ -909,18 +1151,20 @@ export function GalleryScene({
       }}
     >
       <Suspense fallback={null}>
-        <RoomA />
+        <RoomA mobile={isCoarsePointer} />
         <RoomB />
         <RoomC />
-        {galleryMoldingCorners.map((corner) => (
+        {galleryMoldingCorners.filter((corner) => legacyRoomA || corner.materialStyle !== "roomA").map((corner) => (
           <GalleryMoldingCorner key={corner.id} {...corner} />
         ))}
-        <PlayerController
-          moveInput={moveInput}
-          lookInput={lookInput}
-          isCoarsePointer={isCoarsePointer}
-          interactionBlocked={interactionBlocked}
-        />
+        {!isRoomCCeilingStudy && (
+          <PlayerController
+            moveInput={moveInput}
+            lookInput={lookInput}
+            isCoarsePointer={isCoarsePointer}
+            interactionBlocked={interactionBlocked}
+          />
+        )}
         <GalleryReady onReady={onReady} />
       </Suspense>
     </Canvas>

@@ -35,7 +35,10 @@ button {
 }
 
 .app-shell {
-  position: relative;
+  position: fixed;
+  inset: 0;
+  width: 100dvw;
+  height: 100dvh;
   isolation: isolate;
 }
 
@@ -73,6 +76,11 @@ button {
   color: #f0e9dc;
   pointer-events: none;
   background: linear-gradient(to bottom, rgb(12 15 16 / 0.78), transparent);
+}
+
+.top-hud[data-room="A"] {
+  background: radial-gradient(ellipse 290px 120px at top left, rgb(3 11 21 / 0.82), transparent);
+  text-shadow: 0 1px 4px rgb(0 0 0 / 0.4);
 }
 
 .top-hud h1,

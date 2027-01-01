@@ -18,6 +18,11 @@ import type { MoveInput } from "./types";
 const GalleryScene = lazy(() =>
   import("./components/GalleryScene").then((module) => ({ default: module.GalleryScene })),
 );
+const roomCCeilingStudyVariant = new URLSearchParams(window.location.search).get("roomCStudy");
+const isRoomCCeilingStudy = roomCCeilingStudyVariant === "current"
+  || roomCCeilingStudyVariant === "floating"
+  || roomCCeilingStudyVariant === "cove-subtle"
+  || roomCCeilingStudyVariant === "cove-soft";
 
 class GalleryLoadBoundary extends Component<
   { children: ReactNode; onError: () => void },
@@ -63,8 +68,10 @@ export default function App() {
   const lookInput = useRef<MoveInput>({ x: 0, y: 0 });
   const artistTrigger = useRef<HTMLButtonElement>(null);
   const enterRequested = useRef(false);
-  const [introPhase, setIntroPhase] = useState<IntroPhase>("playing");
-  const [galleryRequested, setGalleryRequested] = useState(false);
+  const [introPhase, setIntroPhase] = useState<IntroPhase>(
+    isRoomCCeilingStudy ? "hidden" : "playing",
+  );
+  const [galleryRequested, setGalleryRequested] = useState(isRoomCCeilingStudy);
   const [galleryReady, setGalleryReady] = useState(false);
   const [introExitComplete, setIntroExitComplete] = useState(false);
   const [artistOpen, setArtistOpen] = useState(false);
@@ -152,7 +159,7 @@ export default function App() {
         />
       )}
 
-      {started && <div className="top-hud">
+      {started && !isRoomCCeilingStudy && <div className="top-hud" data-room={currentRoom}>
         <div>
           <p className="eyebrow">3D ONLINE EXHIBITION · ROOM {currentRoom}</p>
           <h1>ROOM {currentRoom}</h1>
@@ -170,17 +177,17 @@ export default function App() {
         </button>
       </div>}
 
-      {started && !artistOpen && !selectedArtwork && <div className={`reticle ${focusedArtwork ? "is-active" : ""}`} />}
-      {started && !artistOpen && focusedArtwork && !selectedArtwork && (
+      {started && !isRoomCCeilingStudy && !artistOpen && !selectedArtwork && <div className={`reticle ${focusedArtwork ? "is-active" : ""}`} />}
+      {started && !isRoomCCeilingStudy && !artistOpen && focusedArtwork && !selectedArtwork && (
         <div className="view-hint">{isCoarsePointer ? "탭 · 작품 보기" : "클릭 또는 E · 작품 보기"}</div>
       )}
 
-      {started && !artistOpen && isCoarsePointer && !selectedArtwork && (
+      {started && !isRoomCCeilingStudy && !artistOpen && isCoarsePointer && !selectedArtwork && (
         <MobileControls moveInput={moveInput} lookInput={lookInput} />
       )}
 
-      {started && <ArtistPanel open={artistOpen} onClose={closeArtistPanel} />}
-      <ArtworkModal />
+      {started && !isRoomCCeilingStudy && <ArtistPanel open={artistOpen} onClose={closeArtistPanel} />}
+      {!isRoomCCeilingStudy && <ArtworkModal />}
     </main>
   );
 }

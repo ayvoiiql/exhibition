@@ -34,10 +34,10 @@ export const ROOM_A_RIGHT_UPPER_CEILING_LIGHTMAP = {
 
 export const ROOM_A_RIGHT_WALL_COVE_LINES = {
   wallId: "right",
-  size: [0.008, 0.018, 8.4] as const,
-  upperPosition: [5.314, 4.185, 0] as const,
-  lowerPosition: [5.314, 0.164, 0] as const,
-  color: "#c39b68",
+  size: [0.008, 0.018, 10.6] as const,
+  upperInset: 0.015 as const,
+  lowerPosition: [6.664, 0.164, 1.1] as const,
+  color: "#798792",
   toneMapped: false,
 } as const;
 
@@ -64,8 +64,8 @@ const RIGHT_WALL_SPOTLIGHT_ARTWORK_IDS = new Set([
 ]);
 
 const RIGHT_WALL_SPOTLIGHT_OVERRIDE = {
-  intensity: 16,
-  angle: 0.5,
+  intensity: 19,
+  angle: 0.55,
 } as const;
 
 export function getRoomARightWallSpotlightOverride(artworkId: string) {

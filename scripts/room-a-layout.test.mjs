@@ -38,7 +38,7 @@ test("Room A wall lengths suit their artwork counts", () => {
     "the feature wall should carry one hero artwork",
   );
   assert.ok(
-    heroWall.length <= 5.8,
+    heroWall.length <= 2 * placementsByWall.get("back-feature")[0].height,
     "the one-artwork feature wall should not have excessive empty width",
   );
 
@@ -130,7 +130,7 @@ test("Room A corridor stays open without a portal trim frame", () => {
 test("Room A wayfinding stays flush and centered above the Room B passage", () => {
   const sign = layout.roomAWayfindingSign;
 
-  assert.equal(sign.label, "B");
+  assert.equal(sign.label, "ROOM B");
   assert.equal(sign.position[0], layout.roomAConnection.center[0]);
   assert.ok(sign.position[1] > 3.7, "the room name must sit above the passage");
   assert.ok(
@@ -175,12 +175,23 @@ test("wayfinding type scales down for a future longer room name", () => {
   );
 });
 
-test("Room A keeps the former decorative-prop corner free of collision", () => {
-  assert.deepEqual(
-    layout.roomACollisionBlocks,
-    [],
-    "removed decorative props must not leave hidden collision blocks",
-  );
+test("Room A bench is the only obstacle and leaves the passage approach clear", () => {
+  const { x, z, width, depth } = layout.ROOM_A_BENCH;
+  const [block] = layout.roomACollisionBlocks;
+  assert.equal(layout.roomACollisionBlocks.length, 1);
+  assert.ok(block.minX > layout.roomAConnection.center[0] + 0.5);
+  assert.ok(block.minX < x - width / 2 && block.maxX > x + width / 2);
+  assert.ok(block.minZ < z - depth / 2 && block.maxZ > z + depth / 2);
+  assert.ok(block.maxX < 4 && block.minZ > -2 && block.maxZ < 2);
+});
+
+test("Room A fixtures hang below its raised ceiling and clear the paintings", () => {
+  assert.ok(layout.ROOM_A_HEIGHT > layout.ROOM_HEIGHT);
+  for (const work of layout.roomAArtworkPlacements) {
+    assert.ok(work.lightPosition[1] < layout.ROOM_A_HEIGHT);
+    assert.ok(work.lightPosition[1] > work.position[1] + work.height / 2);
+    assert.ok(work.position[1] - work.height / 2 > 0.3);
+  }
 });
 
 test("Room A uses the approved midnight navy material palette", () => {
@@ -221,8 +232,8 @@ test("Room A uses the approved midnight navy material palette", () => {
     ],
     track: { color: "#0a1017", roughness: 0.68, metalness: 0.28 },
     spotlightHousing: { color: "#121a23", roughness: 0.52, metalness: 0.32 },
-    frame: { color: "#3a281e", activeColor: "#503524", roughness: 0.68, metalness: 0.02 },
-    frameTrim: { color: "#745035", roughness: 0.58, metalness: 0.08 },
+    frame: { color: "#b9bec5", activeColor: "#edf4ff", roughness: 0.68, metalness: 0.02 },
+    frameTrim: { color: "#949da6", roughness: 0.58, metalness: 0.08 },
   });
 
   assert.ok(layout.roomAWalls.every((wall) =>
@@ -253,12 +264,12 @@ test("Room A lighting keeps navy surfaces readable with broad artwork pools", ()
     hemisphere: { skyColor: "#b7cde0", groundColor: "#2b4055", intensity: 2 },
     directional: { color: "#c7d9e6", intensity: 0.75 },
     spotlight: {
-      color: "#fff0d2",
-      heroIntensity: 22,
-      standardIntensity: 18,
-      distance: 6.4,
-      heroAngle: 0.76,
-      standardAngle: 0.72,
+      color: "#f5f8ff",
+      heroIntensity: 27,
+      standardIntensity: 19,
+      distance: 7.2,
+      heroAngle: 0.62,
+      standardAngle: 0.59,
       penumbra: 0.94,
       decay: 1.25,
     },
@@ -318,10 +329,10 @@ test("Room A reference-wall cove uses exactly two thin non-light meshes", async 
 
   assert.deepEqual(lightmapModule.ROOM_A_RIGHT_WALL_COVE_LINES, {
     wallId: "right",
-    size: [0.008, 0.018, 8.4],
-    upperPosition: [5.314, 4.185, 0],
-    lowerPosition: [5.314, 0.164, 0],
-    color: "#c39b68",
+    size: [0.008, 0.018, 10.6],
+    upperInset: 0.015,
+    lowerPosition: [6.664, 0.164, 1.1],
+    color: "#798792",
     toneMapped: false,
   });
 });
@@ -376,7 +387,7 @@ test("Room A selective bloom targets only the two right-wall cove meshes", async
   assert.match(gallerySceneSource, /roomACoveOccluderColorWrite\.delete\(material\)/);
   assert.doesNotMatch(
     gallerySceneSource,
-    /createRoomACoveMaterial|onBeforeCompile|vCoveEdgeCoord|customProgramCacheKey/,
+    /createRoomACoveMaterial|vCoveEdgeCoord/,
   );
   assert.match(gallerySceneSource, /transparent: false/);
   assert.match(gallerySceneSource, /depthTest: true/);
@@ -406,8 +417,8 @@ test("only right-wall artworks receive the narrower prototype spotlight", async 
 
   for (const id of ["artwork-a-04", "artwork-a-05", "artwork-a-06"]) {
     assert.deepEqual(lightmapModule.getRoomARightWallSpotlightOverride(id), {
-      intensity: 16,
-      angle: 0.5,
+      intensity: 19,
+      angle: 0.55,
     });
   }
 
@@ -672,4 +683,44 @@ test("Room A slate floor keeps mineral variation restrained", async () => {
     averageLuminance >= 91.5 && averageLuminance <= 93.5,
     `floor average luminance ${averageLuminance.toFixed(2)} must stay between 91.5 and 93.5`,
   );
+});
+
+test("Room A finish maps are complete and fit the mobile asset budget", async () => {
+  const maps = [
+    "stone-albedo", "stone-normal", "stone-roughness",
+    "plaster-albedo", "plaster-normal", "linen-albedo", "linen-normal",
+  ];
+  let bytes = 0;
+  for (const map of maps) {
+    const buffer = readFileSync(new URL(`../public/materials/room-a-${map}.webp`, import.meta.url));
+    const { width, height, format } = await sharp(buffer).metadata();
+    assert.equal(format, "webp");
+    assert.deepEqual([width, height], [1024, map.startsWith("linen-") ? 1026 : 1024], map);
+    bytes += buffer.length;
+  }
+  assert.ok(bytes < 2 * 1024 * 1024);
+});
+
+test("Expanded Room A keeps the enlarged artworks aligned with the walls and the passage clear", () => {
+  const walls = new Map(layout.roomAWalls.map((wall) => [wall.id, wall]));
+  const front = walls.get("front");
+  const right = walls.get("right");
+  const feature = walls.get("back-feature");
+  const backReturn = walls.get("back-return");
+  assert.deepEqual([front.length, right.length, layout.ROOM_A_HEIGHT], [13.5, 11, 6.5]);
+  const close = (a, b) => assert.ok(Math.abs(a - b) < 1e-8, `${a} != ${b}`);
+  close(right.position[2] + right.length / 2, front.position[2]);
+  close(right.position[2] - right.length / 2, feature.position[2]);
+  close(feature.length + backReturn.length + layout.roomAConnection.openingWidth, front.length);
+  close(feature.position[2] - layout.roomAConnection.corridorLength, layout.ROOM_B_FRONT_Z);
+  close(Math.max(...layout.roomAWalkablePolygon.map(([x]) => x)), right.position[0] - 0.45);
+  close(Math.max(...layout.roomAWalkablePolygon.map(([, z]) => z)), front.position[2] - 0.45);
+  assert.deepEqual(layout.roomAArtworkPlacements.map((work) => work.height),
+    [4.2, 2.3, 2.3, 2, 2, 2, 2.5, 2]);
+  for (const work of layout.roomAArtworkPlacements) {
+    const wall = walls.get(work.wallId);
+    const axis = wall.rotationY === 0 ? 2 : 0;
+    close(Math.abs(wall.position[axis] - work.position[axis]), 0.12);
+    close(work.position[2 - axis], work.lightPosition[2 - axis]);
+  }
 });

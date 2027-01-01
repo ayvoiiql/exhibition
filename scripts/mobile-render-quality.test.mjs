@@ -48,3 +48,30 @@ test("the high-resolution Room A derivative is generated at 1536px", async () =>
 
   assert.equal(Math.max(metadata.width ?? 0, metadata.height ?? 0), 1536);
 });
+
+test("Room A keeps all decoded pixels of the small hero original", async () => {
+  const { detailImage } = await loadRenderQuality();
+  const image = "/artworks/artwork-a-01.webp";
+  assert.equal(detailImage(image), image);
+  const original = await sharp("../A/artwork-a-01.jpg").rotate().raw().toBuffer();
+  const hero = await sharp("public" + image).raw().toBuffer();
+  assert.ok(original.equals(hero), "the hero WebP must be lossless");
+});
+
+test("Room A detail files retain the source aspect ratio without upscaling", async () => {
+  const { detailImage } = await loadRenderQuality();
+  for (let i = 2; i <= 8; i++) {
+    const id = `artwork-a-0${i}`;
+    const url = detailImage(`/artworks/${id}.webp`);
+    assert.equal(detailImage(url), url);
+    const source = await sharp(`../A/${id}.jpg`).metadata();
+    const detail = await sharp("public" + url).metadata();
+    assert.equal(Math.max(detail.width, detail.height), 2048);
+    assert.ok(detail.width <= source.width && detail.height <= source.height);
+    assert.ok(Math.abs(detail.width - detail.height * source.width / source.height) <= 1);
+  }
+  for (const room of ["b", "c"]) {
+    const url = `/artworks/artwork-${room}-02.webp`;
+    assert.equal(detailImage(url), url);
+  }
+});

@@ -1,4 +1,5 @@
 import { useEffect } from "react";
+import { detailImage } from "../renderQuality";
 import { useGalleryStore } from "../store";
 
 export function ArtworkModal() {
@@ -23,7 +24,7 @@ export function ArtworkModal() {
         <button className="modal-close" type="button" aria-label="작품 정보 닫기" onClick={() => selectArtwork(null)}>
           ×
         </button>
-        <img src={artwork.image} alt={artwork.title} />
+        <img src={detailImage(artwork.image)} alt={artwork.title} />
         <div className="modal-copy">
           <p className="eyebrow">ROOM {artwork.roomId}</p>
           <h2 id="artwork-title">{artwork.title}</h2>

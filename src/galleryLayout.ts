@@ -24,6 +24,20 @@ export interface ArtworkPlacement {
   lightPosition: Vec3;
 }
 
+export const ROOM_A_HEIGHT = 6.5;
+export const ROOM_A_WIDTH = 13.5;
+export const ROOM_A_DEPTH = 11;
+export const ROOM_A_BACK_Z = -4.4;
+export const ROOM_A_CENTER_Z = ROOM_A_BACK_Z + ROOM_A_DEPTH / 2;
+export const ROOM_A_FRONT_Z = ROOM_A_BACK_Z + ROOM_A_DEPTH;
+const halfWidthA = ROOM_A_WIDTH / 2;
+export const ROOM_A_BENCH = { x: 3.25, z: 0.35, width: 0.86, depth: 2.12 };
+export const ROOM_A_NAVY = "#243a50";
+export const ROOM_A_SILVER = [
+  { color: "#696b70", roughness: 0.45, metalness: 0.24 },
+  { color: "#b2b3b4", roughness: 0.46, metalness: 0.28 },
+  { color: "#d4d4d4", roughness: 0.38, metalness: 0.32 },
+] as const;
 export const ROOM_HEIGHT = 4.2;
 export const WALL_THICKNESS = 0.16;
 export const ROOM_B_WIDTH = 12.4;
@@ -93,12 +107,12 @@ export const ROOM_A_MATERIALS = {
   track: { color: "#0a1017", roughness: 0.68, metalness: 0.28 },
   spotlightHousing: { color: "#121a23", roughness: 0.52, metalness: 0.32 },
   frame: {
-    color: "#3a281e",
-    activeColor: "#503524",
+    color: "#b9bec5",
+    activeColor: "#edf4ff",
     roughness: 0.68,
     metalness: 0.02,
   },
-  frameTrim: { color: "#745035", roughness: 0.58, metalness: 0.08 },
+  frameTrim: { color: "#949da6", roughness: 0.58, metalness: 0.08 },
 } as const;
 export const ROOM_A_TEXTURES = {
   wall: "/materials/room-a-smooth-wall.webp",
@@ -122,13 +136,15 @@ export const ROOM_B_TEXTURES = {
 
 export const ROOM_C_MATERIALS = {
   wall: {
-    color: "#ffffff",
+    color: "#afa69b",
+    emissive: "#928478",
+    emissiveIntensity: 0.34,
     roughness: 1,
     metalness: 0,
   },
   floor: {
     color: "#ffffff",
-    roughness: 0.81,
+    roughness: 1,
     metalness: 0,
   },
   ceiling: {
@@ -139,7 +155,9 @@ export const ROOM_C_MATERIALS = {
     metalness: 0,
   },
   baseboard: [
-    { color: "#5e5650", roughness: 0.86, metalness: 0 },
+    { color: "#ddd0be", roughness: 0.86, metalness: 0 },
+    { color: "#e9dfcf", roughness: 0.86, metalness: 0 },
+    { color: "#f1e8da", roughness: 0.84, metalness: 0 },
   ],
   track: {
     color: "#202326",
@@ -154,33 +172,72 @@ export const ROOM_C_MATERIALS = {
 } as const;
 
 export const ROOM_C_TEXTURES = {
-  floorAlbedo: "/materials/room-c-muted-oak-albedo-1k.jpg",
-  floorNormal: "/materials/room-c-muted-oak-normal-gl-1k.jpg",
-  floorRoughness: "/materials/room-c-muted-oak-roughness-1k.jpg",
-  floorRepeatMeters: 2.7,
-  floorNormalScale: 0.12,
+  floorAlbedo: "/materials/room-c-oak-planks-muted-quiet-albedo-1k.jpg",
+  floorNormal: "/materials/room-c-oak-planks-normal-gl-1k.jpg",
+  floorRoughness: "/materials/room-c-oak-planks-roughness-055-1k.jpg",
+  floorRepeatMeters: 1.2,
+  floorRotation: Math.PI / 2,
+  floorNormalScale: 0.05,
   wallAlbedo: "/materials/room-c-clean-mineral-wall-albedo-1k.jpg",
   wallNormal: "/materials/room-c-clean-mineral-wall-normal-gl-1k.jpg",
   wallRoughness: "/materials/room-c-clean-mineral-wall-roughness-1k.jpg",
-  wallRepeatMeters: 1,
-  wallNormalScale: 0.05,
+  wallRepeatMeters: 2.4,
+  wallNormalScale: 0.035,
 } as const;
 
 export const ROOM_C_BASEBOARD_PROFILE = [
-  { y: 0.035, height: 0.07, depth: 0.03 },
+  { y: 0.018, height: 0.036, depth: 0.09 },
+  { y: 0.083, height: 0.13, depth: 0.065 },
+  { y: 0.158, height: 0.024, depth: 0.085 },
 ] as const;
 
 export const ROOM_C_LIGHTING = {
   spotlight: {
-    color: "#f6ead8",
-    heroIntensity: 7.4,
-    standardIntensity: 6.3,
+    color: "#ffd789",
+    heroIntensity: 17,
+    standardIntensity: 15,
     distance: 7.5,
-    heroAngle: 1.38,
-    standardAngle: 1.32,
-    penumbra: 1,
-    decay: 1.2,
+    heroAngle: 0.85,
+    standardAngle: 0.8,
+    penumbra: 0.95,
+    decay: 1.3,
   },
+} as const;
+
+export const ROOM_C_FLOATING_CEILING_PROTOTYPE = {
+  centralWidth: 8.4,
+  centralDepth: 7.8,
+  centralCeilingY: ROOM_C_CEILING_Y,
+  centralUndersideY: ROOM_C_HEIGHT,
+  slabThickness: 0.16,
+  recessWidth: 1.2,
+  recessDepth: 0.2,
+  recessedCeilingY: ROOM_C_CEILING_Y + 0.2,
+  shadowGapWidth: 0.12,
+  centralMaterial: {
+    color: "#e6e2da",
+    emissive: "#e2e1dc",
+    emissiveIntensity: 0.42,
+    roughness: 0.96,
+    metalness: 0,
+  },
+  recessMaterial: {
+    color: "#dcdbd6",
+    emissive: "#d8dcda",
+    emissiveIntensity: 0.26,
+    roughness: 0.98,
+    metalness: 0,
+  },
+  shadowMaterial: {
+    color: "#454948",
+    emissive: "#2f3433",
+    emissiveIntensity: 0.18,
+    roughness: 1,
+    metalness: 0,
+  },
+  trackX: [-14.55, -8] as const,
+  trackZ: -15.3,
+  trackLength: 8,
 } as const;
 
 export const ROOM_A_LIGHTING = {
@@ -191,12 +248,12 @@ export const ROOM_A_LIGHTING = {
   },
   directional: { color: "#c7d9e6", intensity: 0.75 },
   spotlight: {
-    color: "#fff0d2",
-    heroIntensity: 22,
-    standardIntensity: 18,
-    distance: 6.4,
-    heroAngle: 0.76,
-    standardAngle: 0.72,
+    color: "#f5f8ff",
+    heroIntensity: 27,
+    standardIntensity: 19,
+    distance: 7.2,
+    heroAngle: 0.62,
+    standardAngle: 0.59,
     penumbra: 0.94,
     decay: 1.25,
   },
@@ -248,7 +305,7 @@ export function getMoldingTransform(wall: WallSegment, depth: number) {
 export const roomAConnection = {
   id: "to-room-b",
   roomId: "B",
-  center: [1.55, 1.65, -4.4] as Vec3,
+  center: [1.55, 1.65, ROOM_A_BACK_Z] as Vec3,
   openingWidth: 2.4,
   corridorLength: 1.3,
   status: "connected" as const,
@@ -266,16 +323,16 @@ export function getWayfindingFontSize(
 }
 
 export const roomAWayfindingSign = {
-  label: "B",
+  label: "ROOM B",
   position: [roomAConnection.center[0], 3.85, -4.316] as Vec3,
   rotationY: 0,
-  preferredFontSize: 0.26,
+  preferredFontSize: 0.17,
   maxWidth: 1.8,
   textDepth: 0.014,
   textLayerCount: 5,
   textSideOutlineWidth: 0.004,
-  frontColor: "#ffe3a6",
-  sideColor: "#705832",
+  frontColor: "#eeeff2",
+  sideColor: "#626973",
   linePosition: [roomAConnection.center[0], 3.529, -4.307] as Vec3,
   lineWidth: roomAConnection.openingWidth,
   lineHousingHeight: 0.032,
@@ -285,27 +342,30 @@ export const roomAWayfindingSign = {
 };
 
 // 룸 A는 한 작품용 피처 벽과 다음 방으로 이어질 개구부만 변주한 절제된 직사각형 평면입니다.
+const openingLeft = roomAConnection.center[0] - roomAConnection.openingWidth / 2;
+const openingRight = roomAConnection.center[0] + roomAConnection.openingWidth / 2;
+const featureX = (openingLeft - halfWidthA) / 2;
 export const roomAWalls: WallSegment[] = [
   {
     id: "front",
-    position: [0, 2.1, 4.4],
-    length: 10.8,
+    position: [0, ROOM_A_HEIGHT / 2, ROOM_A_FRONT_Z],
+    length: ROOM_A_WIDTH,
     rotationY: 0,
     color: ROOM_A_MATERIALS.mainWall.color,
     interiorSign: -1,
   },
   {
     id: "right",
-    position: [5.4, 2.1, 0],
-    length: 8.8,
+    position: [halfWidthA, ROOM_A_HEIGHT / 2, ROOM_A_CENTER_Z],
+    length: ROOM_A_DEPTH,
     rotationY: Math.PI / 2,
     color: ROOM_A_MATERIALS.secondaryWall.color,
     interiorSign: -1,
   },
   {
     id: "back-feature",
-    position: [-2.525, 2.1, -4.4],
-    length: 5.75,
+    position: [featureX, ROOM_A_HEIGHT / 2, ROOM_A_BACK_Z],
+    length: halfWidthA + openingLeft,
     rotationY: 0,
     color: ROOM_A_MATERIALS.mainWall.color,
     interiorSign: 1,
@@ -313,8 +373,8 @@ export const roomAWalls: WallSegment[] = [
   },
   {
     id: "back-return",
-    position: [4.075, 2.1, -4.4],
-    length: 2.65,
+    position: [(openingRight + halfWidthA) / 2, ROOM_A_HEIGHT / 2, ROOM_A_BACK_Z],
+    length: halfWidthA - openingRight,
     rotationY: 0,
     color: ROOM_A_MATERIALS.mainWall.color,
     interiorSign: 1,
@@ -322,8 +382,8 @@ export const roomAWalls: WallSegment[] = [
   },
   {
     id: "left",
-    position: [-5.4, 2.1, 0],
-    length: 8.8,
+    position: [-halfWidthA, ROOM_A_HEIGHT / 2, ROOM_A_CENTER_Z],
+    length: ROOM_A_DEPTH,
     rotationY: Math.PI / 2,
     color: ROOM_A_MATERIALS.secondaryWall.color,
     interiorSign: 1,
@@ -415,87 +475,93 @@ export const roomAArtworkPlacements: ArtworkPlacement[] = [
   {
     id: "artwork-a-01",
     wallId: "back-feature",
-    position: [-2.525, 1.96, -4.28],
+    position: [featureX, 2.64, -4.28],
     rotationY: 0,
-    height: 2.65,
-    lightPosition: [-2.525, 4.02, -2.15],
+    height: 4.2,
+    lightPosition: [featureX, ROOM_A_HEIGHT - 0.26, -1.65],
   },
   {
     id: "artwork-a-02",
     wallId: "left",
-    position: [-5.28, 1.76, 2.05],
+    position: [-(halfWidthA - 0.12), 1.96, 3.85],
     rotationY: Math.PI / 2,
-    height: 1.55,
-    lightPosition: [-3.25, 3.82, 2.05],
+    height: 2.3,
+    lightPosition: [-4.15, ROOM_A_HEIGHT - 0.26, 3.85],
   },
   {
     id: "artwork-a-03",
     wallId: "left",
-    position: [-5.28, 1.76, -1.7],
+    position: [-(halfWidthA - 0.12), 1.96, -1.65],
     rotationY: Math.PI / 2,
-    height: 1.55,
-    lightPosition: [-3.25, 3.82, -1.7],
+    height: 2.3,
+    lightPosition: [-4.15, ROOM_A_HEIGHT - 0.26, -1.65],
   },
   {
     id: "artwork-a-04",
     wallId: "right",
-    position: [5.28, 1.7, 2.55],
+    position: [(halfWidthA - 0.12), 1.89, 4.3],
     rotationY: -Math.PI / 2,
-    height: 1.3,
-    lightPosition: [3.32, 3.68, 2.55],
+    height: 2,
+    lightPosition: [4.15, ROOM_A_HEIGHT - 0.26, 4.3],
   },
   {
     id: "artwork-a-05",
     wallId: "right",
-    position: [5.28, 1.7, 0],
+    position: [(halfWidthA - 0.12), 1.89, ROOM_A_CENTER_Z],
     rotationY: -Math.PI / 2,
-    height: 1.3,
-    lightPosition: [3.32, 3.68, 0],
+    height: 2,
+    lightPosition: [4.15, ROOM_A_HEIGHT - 0.26, ROOM_A_CENTER_Z],
   },
   {
     id: "artwork-a-06",
     wallId: "right",
-    position: [5.28, 1.7, -2.55],
+    position: [(halfWidthA - 0.12), 1.89, -2.1],
     rotationY: -Math.PI / 2,
-    height: 1.3,
-    lightPosition: [3.32, 3.68, -2.55],
+    height: 2,
+    lightPosition: [4.15, ROOM_A_HEIGHT - 0.26, -2.1],
   },
   {
     id: "artwork-a-07",
     wallId: "front",
-    position: [2.3, 1.9, 4.28],
+    position: [3.1, 2.09, ROOM_A_FRONT_Z - 0.12],
     rotationY: Math.PI,
-    height: 2.05,
-    lightPosition: [2.3, 3.94, 2.2],
+    height: 2.5,
+    lightPosition: [3.1, ROOM_A_HEIGHT - 0.26, 3.85],
   },
   {
     id: "artwork-a-08",
     wallId: "front",
-    position: [-2.2, 1.76, 4.28],
+    position: [-3.1, 1.96, ROOM_A_FRONT_Z - 0.12],
     rotationY: Math.PI,
-    height: 1.6,
-    lightPosition: [-2.2, 3.82, 2.25],
+    height: 2,
+    lightPosition: [-3.1, ROOM_A_HEIGHT - 0.26, 3.85],
   },
 ];
 
 // 벽 두께와 관람자 반경을 반영한 실제 보행 가능 영역입니다.
 export const roomAWalkablePolygon: [number, number][] = [
-  [-4.95, 3.95],
-  [4.95, 3.95],
-  [4.95, -3.95],
+  [-(halfWidthA - 0.45), ROOM_A_FRONT_Z - 0.45],
+  [(halfWidthA - 0.45), ROOM_A_FRONT_Z - 0.45],
+  [(halfWidthA - 0.45), -3.95],
   [2.35, -3.95],
   [2.35, -5.25],
   [0.75, -5.25],
   [0.75, -3.95],
-  [-4.95, -3.95],
+  [-(halfWidthA - 0.45), -3.95],
 ];
 
+const clearance = 0.28;
 export const roomACollisionBlocks: Array<{
   minX: number;
   maxX: number;
   minZ: number;
   maxZ: number;
-}> = [];
+}> = [{
+  minX: ROOM_A_BENCH.x - ROOM_A_BENCH.width / 2 - clearance,
+  maxX: ROOM_A_BENCH.x + ROOM_A_BENCH.width / 2 + clearance,
+  minZ: ROOM_A_BENCH.z - ROOM_A_BENCH.depth / 2 - clearance,
+  maxZ: ROOM_A_BENCH.z + ROOM_A_BENCH.depth / 2 + clearance,
+}];
 
 export const roomBCenter: Vec3 = [1.55, 0, -11.25];
 

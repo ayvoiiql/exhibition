@@ -34,14 +34,16 @@ test("Room C is a closed final room with exactly eight artworks", () => {
   assert.equal(layout.roomCWalls.some((wall) => wall.kind === "connector"), false);
 });
 
-test("Room C uses isolated approved oak and clean mineral materials", async () => {
+test("Room C uses isolated oak and textured warm-gray wall materials", async () => {
   assert.deepEqual(layout.ROOM_C_MATERIALS, {
     wall: {
-      color: "#ffffff",
+      color: "#afa69b",
+      emissive: "#928478",
+      emissiveIntensity: 0.34,
       roughness: 1,
       metalness: 0,
     },
-    floor: { color: "#ffffff", roughness: 0.81, metalness: 0 },
+    floor: { color: "#ffffff", roughness: 1, metalness: 0 },
     ceiling: {
       color: "#ece2d3",
       emissive: "#ece2d3",
@@ -50,39 +52,49 @@ test("Room C uses isolated approved oak and clean mineral materials", async () =
       metalness: 0,
     },
     baseboard: [
-      { color: "#5e5650", roughness: 0.86, metalness: 0 },
+      { color: "#ddd0be", roughness: 0.86, metalness: 0 },
+      { color: "#e9dfcf", roughness: 0.86, metalness: 0 },
+      { color: "#f1e8da", roughness: 0.84, metalness: 0 },
     ],
     track: { color: "#202326", roughness: 0.58, metalness: 0.34 },
     spotlightHousing: { color: "#202326", roughness: 0.5, metalness: 0.32 },
   });
   assert.deepEqual(layout.ROOM_C_TEXTURES, {
-    floorAlbedo: "/materials/room-c-muted-oak-albedo-1k.jpg",
-    floorNormal: "/materials/room-c-muted-oak-normal-gl-1k.jpg",
-    floorRoughness: "/materials/room-c-muted-oak-roughness-1k.jpg",
-    floorRepeatMeters: 2.7,
-    floorNormalScale: 0.12,
+    floorAlbedo: "/materials/room-c-oak-planks-muted-quiet-albedo-1k.jpg",
+    floorNormal: "/materials/room-c-oak-planks-normal-gl-1k.jpg",
+    floorRoughness: "/materials/room-c-oak-planks-roughness-055-1k.jpg",
+    floorRepeatMeters: 1.2,
+    floorRotation: Math.PI / 2,
+    floorNormalScale: 0.05,
     wallAlbedo: "/materials/room-c-clean-mineral-wall-albedo-1k.jpg",
     wallNormal: "/materials/room-c-clean-mineral-wall-normal-gl-1k.jpg",
     wallRoughness: "/materials/room-c-clean-mineral-wall-roughness-1k.jpg",
-    wallRepeatMeters: 1,
-    wallNormalScale: 0.05,
+    wallRepeatMeters: 2.4,
+    wallNormalScale: 0.035,
   });
   assert.deepEqual(layout.ROOM_C_BASEBOARD_PROFILE, [
-    { y: 0.035, height: 0.07, depth: 0.03 },
+    { y: 0.018, height: 0.036, depth: 0.09 },
+    { y: 0.083, height: 0.13, depth: 0.065 },
+    { y: 0.158, height: 0.024, depth: 0.085 },
   ]);
+  assert.equal(layout.ROOM_C_BASEBOARD_PROFILE.length, layout.ROOM_C_MATERIALS.baseboard.length);
+  for (const layer of layout.ROOM_C_BASEBOARD_PROFILE) {
+    const visibleEdge = layout.getMoldingCenterOffset(layer.depth) + layer.depth / 2;
+    assert.ok(visibleEdge > layout.WALL_THICKNESS / 2);
+  }
   assert.equal(layout.ROOM_C_HEIGHT, 4.8);
   assert.equal(layout.ROOM_C_CEILING_Y, 4.88);
   assert.ok(Math.abs(layout.ROOM_C_TRACK_Y - 4.73) < 0.00001);
   assert.ok(Math.abs(layout.ROOM_C_LIGHT_MOUNT_Y - 4.72) < 0.00001);
   assert.deepEqual(layout.ROOM_C_LIGHTING.spotlight, {
-    color: "#f6ead8",
-    heroIntensity: 7.4,
-    standardIntensity: 6.3,
+    color: "#ffd789",
+    heroIntensity: 17,
+    standardIntensity: 15,
     distance: 7.5,
-    heroAngle: 1.38,
-    standardAngle: 1.32,
-    penumbra: 1,
-    decay: 1.2,
+    heroAngle: 0.85,
+    standardAngle: 0.8,
+    penumbra: 0.95,
+    decay: 1.3,
   });
   assert.ok(layout.roomCWalls.every((wall) => wall.color === layout.ROOM_C_MATERIALS.wall.color));
   assert.ok(layout.roomCWalls.every((wall) => wall.position[1] === layout.ROOM_C_HEIGHT / 2));
@@ -112,16 +124,16 @@ test("Room C uses isolated approved oak and clean mineral materials", async () =
   const wallAlbedoMeans = wallAlbedoStats.channels.slice(0, 3).map(({ mean }) => mean);
   const wallNormalMeans = wallNormalStats.channels.slice(0, 3).map(({ mean }) => mean);
   assert.ok(floorAlbedoMeans[0] > floorAlbedoMeans[1] && floorAlbedoMeans[1] > floorAlbedoMeans[2]);
-  assert.ok(floorAlbedoMeans[0] - floorAlbedoMeans[2] <= 62);
+  assert.ok(floorAlbedoMeans[0] - floorAlbedoMeans[2] <= 70);
   assert.ok(Math.abs(floorNormalMeans[0] - 127.5) <= 2);
   assert.ok(Math.abs(floorNormalMeans[1] - 127.5) <= 2);
   assert.ok(floorNormalMeans[2] >= 250);
-  assert.ok(floorRoughnessStats.channels[0].mean / 255 >= 0.7);
-  assert.ok(floorRoughnessStats.channels[0].mean / 255 <= 0.74);
+  assert.ok(floorRoughnessStats.channels[0].mean / 255 >= 0.54);
+  assert.ok(floorRoughnessStats.channels[0].mean / 255 <= 0.56);
   const effectiveFloorRoughness = layout.ROOM_C_MATERIALS.floor.roughness
     * floorRoughnessStats.channels[0].mean / 255;
-  assert.ok(effectiveFloorRoughness >= 0.55);
-  assert.ok(effectiveFloorRoughness <= 0.6);
+  assert.ok(effectiveFloorRoughness >= 0.54);
+  assert.ok(effectiveFloorRoughness <= 0.56);
   assert.ok(wallAlbedoMeans[0] > wallAlbedoMeans[1] && wallAlbedoMeans[1] > wallAlbedoMeans[2]);
   assert.ok(wallAlbedoMeans[0] - wallAlbedoMeans[2] <= 30);
   assert.ok(Math.abs(wallNormalMeans[0] - 127.5) <= 2.5);
@@ -134,8 +146,27 @@ test("Room C uses isolated approved oak and clean mineral materials", async () =
   assert.equal(sceneSource.includes("room-c-floor-z"), false);
   assert.equal(sceneSource.includes("RoomCSlattedCeiling"), false);
   assert.match(sceneSource, /roughnessMap=\{floorRoughness\}/);
+  assert.match(sceneSource, /ROOM_C_TEXTURES\.floorRotation/);
+  assert.match(sceneSource, /wallTexture=\{wallAlbedo\}/);
   assert.match(sceneSource, /wallRoughnessTexture=\{wallRoughness\}/);
   assert.match(sceneSource, /useRoomCLighting/);
+  const roomCSource = sceneSource.split("function RoomC() {")[1]?.split("function GalleryReady")[0];
+  assert.ok(roomCSource);
+  assert.doesNotMatch(roomCSource, /intensity=\{52\}/);
+});
+
+test("Room C floating ceiling prototype preserves the 4.8m central underside", () => {
+  const prototype = layout.ROOM_C_FLOATING_CEILING_PROTOTYPE;
+  assert.equal(prototype.centralWidth, 8.4);
+  assert.equal(prototype.centralDepth, 7.8);
+  assert.equal(prototype.centralUndersideY, layout.ROOM_C_HEIGHT);
+  assert.equal(prototype.centralCeilingY, layout.ROOM_C_CEILING_Y);
+  assert.equal(prototype.recessWidth, 1.2);
+  assert.equal(prototype.recessDepth, 0.2);
+  assert.equal(prototype.recessedCeilingY, layout.ROOM_C_CEILING_Y + 0.2);
+  assert.equal(prototype.shadowGapWidth, 0.12);
+  assert.equal("indirectLight" in prototype, false);
+  assert.equal(prototype.trackX.length, 2);
 });
 
 test("Room C gives artworks 7 and 4 equally wide wall sections", () => {

@@ -15,6 +15,12 @@ const DESKTOP_RENDER_QUALITY: RenderQuality = {
 
 export const ARTWORK_MAX_DIMENSION = 1536;
 export const ARTWORK_WEBP_QUALITY = 88;
+export const ROOM_A_DETAIL_DIMENSION = 2048;
+
+export function detailImage(image: string) {
+  return image.replace(/^\/artworks\/(artwork-a-0[2-8]\.webp)$/, "/artworks/detail/$1");
+}
+
 export const FRAME_INNER_TRIM = 0.036;
 
 export function getRenderQuality(isCoarsePointer: boolean): RenderQuality {
